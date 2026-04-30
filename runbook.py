@@ -1,0 +1,254 @@
+#! python3
+# runbook
+# Purpose: A centralized reporting databse for my homelab and other tech related projects
+
+import sys
+from datetime import datetime
+import textwrap
+import json
+import os
+from git import Repo
+
+# Global Constants
+localPath = os.path.dirname(os.path.abspath(__file__))
+entriesFolder = f'{localPath}/entries'
+configFolder = f'{localPath}/config'
+databaseFile = f'{localPath}/data.json'
+gitRepo = f'{localPath}/.git'
+repoUrl = 'http://10.17.63.82:3500/bgweaver/runbook.git'
+
+# Git functions
+def gitPull():
+    try:
+        repo = Repo(localPath)
+        repo.remotes.origin.pull()
+        return True
+    except:
+        return False 
+
+def gitPush():
+    commitMessage = ((datetime.now()).strftime('%Y%m%d%H%M%S')) 
+    try:
+        repo = Repo(localPath)
+        repo.git.add(update=True)
+        repo.index.commit(commitMessage)
+        origin = repo.remote(name='origin')
+        origin.push()
+    except:
+        print('Some error occured while pushing the code.')
+
+# Startup Function
+def initiate():
+    if not os.path.exists(databaseFile):
+        with open(databaseFile, 'w') as file:
+            file.write("{}")
+    os.makedirs(entriesFolder, exist_ok=True)
+    if not os.path.exists(gitRepo):
+       repo = Repo.init(localPath)
+       repo.create_remote('origin', repoUrl)
+    return gitPull()
+
+       
+# Writing files
+def writeFile(fileTitle, fileText):
+    with open(f"{entriesFolder}/{fileTitle}.txt", "w") as file:
+        file.write(fileText)
+
+def updateSearchDatabase(fileTitle, tags, entryType, entryTime):
+    with open(databaseFile, 'r') as file:
+        data = json.load(file)
+    data[fileTitle] = {'tags': tags, 'type': entryType, 'date': entryTime}
+    with open(databaseFile, 'w') as file:
+        json.dump(data, file)
+
+# Search and read
+def tagSearch():
+    while True:
+        results = []
+        queries = ((input('Enter search terms seperated by spaces.\n')).lower()).split()
+        with open(databaseFile, 'r') as database:
+            data = json.load(database)
+        for query in queries:
+            for file in data:
+                for tag in data[file]['tags']:
+                    if tag == query:
+                        if data[file] not in results:
+                            results.append(file)
+        if results == []:
+            print('No files were found that match the query')
+        else:
+            viewFiles(results)
+        continueSearch = (input('Would you like to search again? (Y)es or (N)o?: ')).lower()
+        if continueSearch == 'y':
+            continue
+        else:
+            break
+
+def viewFiles(results):
+    while True:
+        for number, result in enumerate(results):
+            print(f'{number+1}. {result}')
+        viewChoice = input('Which file would you like to view? Enter a number or (q)uit: ')
+        if viewChoice == 'q':
+            break
+        try:
+            viewChoice = int(viewChoice)
+            if viewChoice in range(1, len(results)+1):
+                with open(f"{entriesFolder}/{results[viewChoice-1]}.txt", 'r') as file:
+                    print()
+                    print(file.read())
+                    print()
+            else:
+                print('Please make a valid selection.')
+        except ValueError:
+            print('Please enter a number:')
+        continueView = (input('Would you like to view another file? (Y)es or (N)o?: ')).lower()
+        if continueView == 'y':
+            continue
+        else:
+            break
+
+def viewAllFiles():
+    results = []
+    with open(databaseFile, 'r') as database:
+        data = json.load(database)
+    for file in data:
+        results.append(file)
+    if results == []:
+        print('No files found in the database.')
+    else:
+        viewFiles(results)
+
+#Entry types
+def describeConfig():
+    while True:
+        title = input('Enter a title for this configuration:\n')
+        print()
+        host = input('Which machine are you working on?:\n')
+        print()
+        osOrDistro = input('What operating system are you working on?:\n')
+        print()
+        tags = (input('Enter tags for future searching, seperated with a space:\n')).split()
+        print()
+        context = input('Why is this configuration necessary?:\n')
+        print()
+        config = input('Describe the configuraion:\n')
+        print()
+        dependencies = input('List any necessary dependencies:\n')
+        print()
+        currentTime = datetime.now()
+        fileTitle = f"{title.replace(' ', '_')}{currentTime.strftime('%Y%m%d%H%M%S')}"
+        fileText = textwrap.dedent(f'''{title}
+        {currentTime}
+
+        Host: {host}
+        OS or Distro: {osOrDistro}
+        Configuration Purpose: {context}
+        Dependencies: {dependencies}
+        
+        Configuration: {config}''').lstrip()
+        
+        print('Your entry will look like this:\n')
+        print(fileText)
+        print()
+        acceptWrite = (input('Would you like to (w)rite this file, (s)tart over, or (q)uit?: ')).lower()
+        if acceptWrite == 'w':
+            writeFile(fileTitle, fileText)
+            updateSearchDatabase(fileTitle, tags, 'config', currentTime.isoformat())
+            print('File written successfully.\n')
+            gitPush()
+            break
+        elif acceptWrite =='q':
+            break
+        
+def incidentReport():
+    while True:
+        title = input('Enter a title for this incident report:\n')
+        print()
+        host = input('Which machine(s) did the incident impact?:\n')
+        print()
+        osOrDistro = input('What operating system(s) did the incident occur on?:\n') 
+        print()
+        tags = (input('Enter tags for future searching, seperated with a space:\n')).split()
+        print()
+        symptoms = input('What symptoms alerted you to the incident?:\n')
+        print()
+        root_cause = input('What did the symptoms indicate was the root cause of the incident?:\n')
+        print()
+        fix = input('Write out the exact steps you have taken while addressing the incident:\n')
+        print()
+        status = input('Do you consider this incident resolved, worked around, or still open?:\n')
+        print()
+        references = input('What references did you use to address the issue?: \n')
+        print()
+        currentTime = datetime.now()
+        fileTitle = f"{title.replace(' ', '_')}{currentTime.strftime('%Y%m%d%H%M%S')}"
+        fileText = textwrap.dedent(f'''{title}
+        {currentTime}
+        
+        Status: {status}
+
+        Host: {host}
+        OS or Distro: {osOrDistro}
+        Symptoms: {symptoms}
+        Root Cause: {root_cause}
+
+        Steps Taken: {fix}
+        References: {references}''').lstrip()
+       
+        os.system('clear')
+        print('Your entry will look like this:\n')
+        print(fileText)
+        print()
+        acceptWrite = (input('Would you like to (w)rite this file, (s)tart over, or (q)uit?: ')).lower()
+        if acceptWrite == 'w':
+            writeFile(fileTitle, fileText)
+            updateSearchDatabase(fileTitle, tags, 'incident', currentTime.isoformat())
+            print('File written successfully.\n')
+            gitPush()
+            break
+        elif acceptWrite =='q':
+            break
+        
+
+# Main program loop
+def main():
+    syncedUp = initiate()
+    while True:
+        os.system('clear')
+        print('Welcome, Administrator')
+        print()
+        if syncedUp:
+            print('Remote sync: OK')
+        else:
+            print('Remote sync: unavailabe')
+        print()
+        userAction = input('''Choose an option:
+        ** Describe a (c)onfiguration
+        ** Write an incident (r)eport
+        ** (S)earch for files by keywords
+        ** (V)iew all files in the database
+        ** Retry (g)it sync
+        ** (Q)uit
+
+        > ''')
+        if userAction.lower() == 'q':
+            os.system('clear')
+            sys.exit()
+        elif userAction.lower() == 'c':
+            os.system('clear')
+            describeConfig()
+        elif userAction.lower() == 'r':
+            os.system('clear')
+            incidentReport()
+        elif userAction.lower() == 's':
+            os.system('clear')
+            tagSearch()
+        elif userAction.lower() == 'v':
+            os.system('clear')
+            viewAllFiles()
+        elif userAction.lower() == 'g':
+            syncedUp = initiate()
+
+if __name__ == "__main__":
+    main()
