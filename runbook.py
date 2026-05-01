@@ -23,7 +23,7 @@ repoUrl = os.getenv("REPO_ADDRESS")
 def gitPull():
     try:
         repo = Repo(localPath)
-        repo.remotes.origin.pull()
+        repo.remotes.origin.pull(kill_after_timeout=5)
         return True
     except:
         return False 
@@ -35,7 +35,7 @@ def gitPush():
         repo.git.add(update=True)
         repo.index.commit(commitMessage)
         origin = repo.remote(name='origin')
-        origin.push()
+        origin.push(kill_after_timeout=5)
     except:
         print('Some error occured while pushing the code.')
 
