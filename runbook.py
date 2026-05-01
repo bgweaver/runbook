@@ -8,14 +8,16 @@ import textwrap
 import json
 import os
 from git import Repo
+from dotenv import load_dotenv, dotenv_values
 
 # Global Constants
+load_dotenv()
 localPath = os.path.dirname(os.path.abspath(__file__))
 entriesFolder = f'{localPath}/entries'
 configFolder = f'{localPath}/config'
 databaseFile = f'{localPath}/data.json'
 gitRepo = f'{localPath}/.git'
-repoUrl = 'http://10.17.63.82:3500/bgweaver/runbook.git'
+repoUrl = os.getenv("REPO_ADDRESS") 
 
 # Git functions
 def gitPull():
