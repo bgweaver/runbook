@@ -23,14 +23,14 @@ repoUrl = os.getenv("REPO_ADDRESS")
 # Network check functions
 def accessTailscale():
     try:
-        subprocess.run('tower-up', timeout=10)
+        subprocess.run(os.getenv("UPCOMMAND", ""), timeout=10)
         return True
     except:
         return False
 
 def disconnectTailscale():
     try:
-        subprocess.run('tower-down', timeout=10)
+        subprocess.run(os.getenv("DOWNCOMMAND", ""), timeout=10)
         return True
     except:
         return False
