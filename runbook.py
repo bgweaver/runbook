@@ -8,7 +8,8 @@ import textwrap
 import json
 import os
 from git import Repo
-from dotenv import load_dotenv, dotenv_values
+from dotenv import load_dotenv
+import subprocess
 
 # Global Constants
 load_dotenv()
@@ -18,6 +19,31 @@ configFolder = f'{localPath}/config'
 databaseFile = f'{localPath}/data.json'
 gitRepo = f'{localPath}/.git'
 repoUrl = os.getenv("REPO_ADDRESS") 
+
+# Network check functions
+def getNetwork():
+    try:
+        result = subprocess.check_output(
+            ['nmcli', '-t', '-f', 'active,ssid', 'dev', 'wifi'],
+            text=True
+        )
+        return next((line.split(':')[1] for line in result.splitlines() if line.startswith('yes')), None)
+    except:
+        return None
+
+def accessTailscale():
+    try:
+        subprocess.run('tower-up', timeout=10)
+        return True
+    except:
+        return False
+
+def disconnectTailscale():
+    try:
+        subprocess.run('tower-down', timeout=10)
+        return True
+    except:
+        return False
 
 # Git functions
 def gitPull():
@@ -216,6 +242,12 @@ def incidentReport():
 # Main program loop
 def main():
     syncedUp = initiate()
+    if not syncedUp:
+        tailscaleStatus = accessTailscale()
+        if tailscaleStatus:
+            syncedUp = initiate()
+    else:
+        tailscaleStatus = False
     while True:
         os.system('clear')
         print('Welcome, Administrator')
@@ -236,6 +268,8 @@ def main():
         > ''')
         if userAction.lower() == 'q':
             os.system('clear')
+            if tailscaleStatus:
+                disconnectTailscale()
             sys.exit()
         elif userAction.lower() == 'c':
             os.system('clear')
