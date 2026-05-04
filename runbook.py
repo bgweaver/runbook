@@ -21,16 +21,6 @@ gitRepo = f'{localPath}/.git'
 repoUrl = os.getenv("REPO_ADDRESS") 
 
 # Network check functions
-def getNetwork():
-    try:
-        result = subprocess.check_output(
-            ['nmcli', '-t', '-f', 'active,ssid', 'dev', 'wifi'],
-            text=True
-        )
-        return next((line.split(':')[1] for line in result.splitlines() if line.startswith('yes')), None)
-    except:
-        return None
-
 def accessTailscale():
     try:
         subprocess.run('tower-up', timeout=10)
@@ -49,7 +39,7 @@ def disconnectTailscale():
 def gitPull():
     try:
         repo = Repo(localPath)
-        repo.remotes.origin.pull(kill_after_timeout=5)
+        repo.remotes.origin.pull(kill_after_timeout=15)
         return True
     except:
         return False 
