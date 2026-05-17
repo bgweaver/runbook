@@ -155,6 +155,8 @@ def describeConfig():
         print()
         dependencies = input('List any necessary dependencies:\n')
         print()
+        references = input('What references did you use to address the issue?: \n')
+        print()
         currentTime = datetime.now()
         fileTitle = f"{title.replace(' ', '_')}{currentTime.strftime('%Y%m%d%H%M%S')}"
         fileText = textwrap.dedent(f'''{title}
@@ -165,8 +167,10 @@ def describeConfig():
         Configuration Purpose: {context}
         Dependencies: {dependencies}
         
-        Configuration: {config}''').lstrip()
-        
+        Configuration: {config}        
+
+        References: {references}''').lstrip()
+
         print('Your entry will look like this:\n')
         print(fileText)
         print()
@@ -213,6 +217,7 @@ def incidentReport():
         Root Cause: {root_cause}
 
         Steps Taken: {fix}
+
         References: {references}''').lstrip()
        
         os.system('clear')
