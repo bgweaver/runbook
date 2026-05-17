@@ -10,6 +10,7 @@ import os
 from git import Repo
 from dotenv import load_dotenv
 import subprocess
+import time
 
 # Global Constants
 load_dotenv()
@@ -23,14 +24,14 @@ repoUrl = os.getenv("REPO_ADDRESS")
 # Network check functions
 def accessTailscale():
     try:
-        subprocess.run(os.getenv("UPCOMMAND", ""), timeout=10)
+        subprocess.run(os.getenv("UPCOMMAND", ""), timeout=15)
         return True
     except:
         return False
 
 def disconnectTailscale():
     try:
-        subprocess.run(os.getenv("DOWNCOMMAND", ""), timeout=10)
+        subprocess.run(os.getenv("DOWNCOMMAND", ""), timeout=15)
         return True
     except:
         return False
@@ -231,11 +232,24 @@ def incidentReport():
 
 # Main program loop
 def main():
+    print("runbook is initiating...")
+    print("Syncing...")
     syncedUp = initiate()
     if not syncedUp:
+        print("Sync failed. Trying Tailscale...")
         tailscaleStatus = accessTailscale()
         if tailscaleStatus:
+            print("Tailscale connected. Reattempting sync...")
             syncedUp = initiate()
+            if not syncedUp:
+                print("Sync failed. Proceeding without sync.")
+                time.sleep(2)
+            else:
+                print("Sync successful.")
+                time.sleep(2)
+        else:
+            print("Tailscale not connected. Proceeding without sync.")
+            time.sleep(2)
     else:
         tailscaleStatus = False
     while True:
