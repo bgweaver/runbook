@@ -11,6 +11,8 @@ from git import Repo
 from dotenv import load_dotenv
 import subprocess
 import time
+import sqlite3
+import math
 
 # Global Constants
 load_dotenv()
@@ -20,6 +22,8 @@ configFolder = f'{localPath}/config'
 databaseFile = f'{localPath}/data.json'
 gitRepo = f'{localPath}/.git'
 repoUrl = os.getenv("REPO_ADDRESS") 
+conn = sqlite3.connect(f'{localPath}/runbook.db')
+
 
 # Network check functions
 def accessTailscale():
@@ -56,8 +60,9 @@ def gitPush():
     except:
         print('Some error occured while pushing the code.')
 
-# Startup Function
+# Startup Functions
 def initiate():
+    createTables()
     if not os.path.exists(databaseFile):
         with open(databaseFile, 'w') as file:
             file.write("{}")
@@ -67,7 +72,28 @@ def initiate():
        repo.create_remote('origin', repoUrl)
     return gitPull()
 
-       
+def createTables():
+    createDeviceTable = '''
+    CREATE TABLE IF NOT EXISTS devices(
+                                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, --Primary Key
+                                        hostname TEXT,
+                                        mac TEXT,
+                                        vendor TEXT,
+                                        ip TEXT,
+                                        vlan TEXT,
+                                        os TEXT,
+                                        location TEXT,
+                                        notes TEXT,
+                                        confidence INTEGER,
+                                        addedAt TEXT 
+
+                                        ) STRICT;
+                                                                                                     '''
+    cursor = conn.cursor()
+    cursor.execute(createDeviceTable)
+    conn.commit()
+
+      
 # Writing files
 def writeFile(fileTitle, fileText):
     with open(f"{entriesFolder}/{fileTitle}.txt", "w") as file:
@@ -81,6 +107,11 @@ def updateSearchDatabase(fileTitle, tags, entryType, entryTime):
         json.dump(data, file)
 
 # Search and read
+def paginate(items, pageSize, pageNumber):
+    startIndex = (pageNumber - 1) * pageSize
+    endIndex = startIndex + pageSize
+    return items[startIndex:endIndex]
+
 def tagSearch():
     while True:
         results = []
@@ -137,6 +168,56 @@ def viewAllFiles():
         print('No files found in the database.')
     else:
         viewFiles(results)
+
+def viewDatabaseFiles():
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM devices')
+    rows = cursor.fetchall()
+    currentPage = 1
+    totalDevices = len(rows)
+    perPage = 5
+    totalPages = math.ceil(totalDevices / perPage)
+    while True:
+        currentDisplay = paginate(rows, perPage, currentPage)
+        for i in currentDisplay:
+            print(f'{i[0]}. {i[1]}: {i[4]}')
+        print(f'\nCurrent Page: {currentPage}/{totalPages}\n')
+        userSelection = input('(N)ext page, (p)revious page, (e)xamine device, or (q)uit?\n')
+        if userSelection.lower() == "n":
+            os.system('clear')
+            if currentPage < totalPages:
+                currentPage += 1
+        elif userSelection.lower() == "p":
+             os.system('clear')
+             if currentPage >1:
+                 currentPage -= 1
+        elif userSelection.lower() == "e":       
+            deviceSelection =int(input('\nWhich device would you like to view?\n'))
+            if deviceSelection in range (1,totalDevices+1):
+                os.system('clear')
+                cursor.execute('SELECT * FROM devices WHERE id = ?', (deviceSelection,))
+                row = cursor.fetchone()
+                print(f'''
+ID:         {row[0]}
+Hostname:   {row[1]}
+MAC:        {row[2]}
+Vendor:     {row[3]}
+IP:         {row[4]}
+VLAN:       {row[5]}
+OS:         {row[6]}
+Location:   {row[7]}
+Notes:      {row[8]}
+Confidence: {row[9]}/10
+Added:      {row[10]}
+''')
+                examineSelection = input('\nWould you like to (e)dit or (r)eturn?')
+               #if examineSelection.lower() == 'e':
+                   # while True:
+
+        elif userSelection.lower() == "q":       
+             break
+        else:
+            break
 
 #Entry types
 def describeConfig():
@@ -234,6 +315,55 @@ def incidentReport():
         elif acceptWrite =='q':
             break
         
+def addDevice():
+    while True:
+        hostname = input('What is the hostname for this device?:\n')
+        print()
+        mac = input('What is the MAC address for this device?:\n')
+        print()
+        vendor = input('Who is the vendor for this device?:\n')
+        print()
+        ipAddress = input('Enter the static IP for this device. If dynamic, type "dynamic":\n')
+        print()
+        deviceVlan = input('What VLAN is this device associated with?: \n')
+        print()
+        deviceOs = input('What is the operating system for this device?:\n')
+        print()
+        location = input('Where is this device located?:\n')
+        print()
+        notes = input('Enter any notes for this device:\n')
+        print()
+        confidence = input('How confident are you about the identity of this device (0-10)?:\n')
+        print()
+        currentTime = datetime.now()
+        print(f'''
+Device entry will look like this:
+
+Hostname: {hostname}
+MAC: {mac}
+Vendor: {vendor}
+IP Address: {ipAddress}
+Associated VLAN: {deviceVlan}
+OS: {deviceOs}
+Location: {location}
+Notes {notes}
+Confidence: {confidence}/10
+Added: {currentTime}
+              ''')
+        print()
+        acceptWrite = (input('Would you like to (w)rite this entry, (s)tart over, or (q)uit?: ')).lower()
+        if acceptWrite == 'w':
+            cursor = conn.cursor()
+            cursor.execute('''INSERT INTO devices
+                (hostname, mac, vendor, ip, vlan, os, location, notes, confidence, addedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+            (hostname, mac, vendor, ipAddress, deviceVlan, deviceOs, location, notes, int(confidence), currentTime.isoformat()))
+            conn.commit()
+            print('Device added successfully.')
+            break
+        elif acceptWrite =='q':
+            break
+ 
 
 # Main program loop
 def main():
@@ -269,8 +399,10 @@ def main():
         userAction = input('''Choose an option:
         ** Describe a (c)onfiguration
         ** Write an incident (r)eport
+        ** Add a new (d)evice
         ** (S)earch for files by keywords
         ** (V)iew all files in the database
+        ** (E)xplore device database
         ** Retry (g)it sync
         ** (Q)uit
 
@@ -292,6 +424,12 @@ def main():
         elif userAction.lower() == 'v':
             os.system('clear')
             viewAllFiles()
+        elif userAction.lower() == 'd':
+            os.system('clear')
+            addDevice()
+        elif userAction.lower() == 'e':
+            os.system('clear')
+            viewDatabaseFiles()
         elif userAction.lower() == 'g':
             syncedUp = initiate()
 
