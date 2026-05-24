@@ -18,11 +18,23 @@ import math
 load_dotenv()
 localPath = os.path.dirname(os.path.abspath(__file__))
 entriesFolder = f'{localPath}/entries'
-configFolder = f'{localPath}/config'
+#configFolder = f'{localPath}/config' - Might add a function to look at files in a config folder later 
 databaseFile = f'{localPath}/data.json'
+logFile = f'{localPath}/log.txt'
 gitRepo = f'{localPath}/.git'
 repoUrl = os.getenv("REPO_ADDRESS") 
 conn = sqlite3.connect(f'{localPath}/runbook.db')
+deviceValues = ['hostname', 'mac', 'vendor', 'ip', 'vlan', 'os', 'location', 'notes', 'confidence'] 
+
+# Logging Functions
+def addToLog(logText):
+    currentTime = datetime.now()
+    logText = f'{logText} - {currentTime}\n'
+    if os.path.exists(logFile) and os.path.getsize(logFile) > 1_000_000:
+        with open(logFile, 'w') as file:
+            file.write('Log truncated...\n')
+    with open(f"{logFile}", "a") as file:
+            file.write(logText)
 
 
 # Network check functions
@@ -30,14 +42,16 @@ def accessTailscale():
     try:
         subprocess.run(os.getenv("UPCOMMAND", ""), timeout=15)
         return True
-    except:
+    except Exception as e:
+        addToLog(str(e))
         return False
 
 def disconnectTailscale():
     try:
         subprocess.run(os.getenv("DOWNCOMMAND", ""), timeout=15)
         return True
-    except:
+    except Exception as e:
+        addToLog(str(e))
         return False
 
 # Git functions
@@ -46,7 +60,8 @@ def gitPull():
         repo = Repo(localPath)
         repo.remotes.origin.pull(kill_after_timeout=15)
         return True
-    except:
+    except Exception as e:
+        addToLog(str(e))
         return False 
 
 def gitPush():
@@ -57,7 +72,8 @@ def gitPush():
         repo.index.commit(commitMessage)
         origin = repo.remote(name='origin')
         origin.push(kill_after_timeout=5)
-    except:
+    except Exception as e:
+        addToLog(str(e))
         print('Some error occured while pushing the code.')
 
 # Startup Functions
@@ -70,6 +86,10 @@ def initiate():
     if not os.path.exists(gitRepo):
        repo = Repo.init(localPath)
        repo.create_remote('origin', repoUrl)
+    print(logFile)
+    if not os.path.exists(logFile):
+        with open(logFile, 'w') as file:
+            file.write('Begin log...\n')
     return gitPull()
 
 def createTables():
@@ -85,7 +105,7 @@ def createTables():
                                         location TEXT,
                                         notes TEXT,
                                         confidence INTEGER,
-                                        addedAt TEXT 
+                                        added TEXT 
 
                                         ) STRICT;
                                                                                                      '''
@@ -169,6 +189,65 @@ def viewAllFiles():
     else:
         viewFiles(results)
 
+def editDevice(cursor, row):
+   while True:
+        valueChange = input('\nWhich value would you like to change? (Enter a blank value to cancel)\n')
+        if not valueChange:
+           break
+        if valueChange.lower() == 'confidence':
+             try:
+                 updatedValue = int(input('\nWhat should the new value be (0-10)?'))
+                 cursor.execute(f'UPDATE devices SET {valueChange} = ? WHERE id = ?', (updatedValue, row[0])) 
+                 conn.commit()
+                 print('Change made succesfully!')
+                 input('Press Enter to continue...')
+                 os.system('clear')
+                 break
+
+             except ValueError:
+                 print('You must enter a number between 0 and 10.')
+
+        elif valueChange.lower() in deviceValues and valueChange.lower():
+            updatedValue = input('\nWhat should the new value be? (Enter a blank value to cancel)\n')
+            if not updatedValue:
+                break
+            cursor.execute(f'UPDATE devices SET {valueChange} = ? WHERE id = ?', (updatedValue, row[0])) 
+            conn.commit()
+            print('Change made succesfully!')
+            input('Press Enter to continue...')
+            os.system('clear')
+            break
+        else:
+            print('\nPlease choose a value from the list above (i.e. id, hostname, mac, etc.)\n')
+
+def examineDevice(cursor, deviceSelection, totalDevices):
+         while True:
+            if deviceSelection in range (1,totalDevices+1):
+                os.system('clear')
+                cursor.execute('SELECT * FROM devices WHERE id = ?', (deviceSelection,))
+                row = cursor.fetchone()
+                print(f'''
+ID:         {row[0]}
+Hostname:   {row[1]}
+MAC:        {row[2]}
+Vendor:     {row[3]}
+IP:         {row[4]}
+VLAN:       {row[5]}
+OS:         {row[6]}
+Location:   {row[7]}
+Notes:      {row[8]}
+Confidence: {row[9]}/10
+Added:      {row[10]}
+''')
+                examineSelection = input('\nWould you like to (e)dit or (r)eturn?\n')
+                if examineSelection.lower() == 'e':
+                    editDevice(cursor, row)
+                else:
+                    os.system('clear')
+                    break
+            else:
+                break
+   
 def viewDatabaseFiles():
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM devices')
@@ -192,27 +271,11 @@ def viewDatabaseFiles():
              if currentPage >1:
                  currentPage -= 1
         elif userSelection.lower() == "e":       
-            deviceSelection =int(input('\nWhich device would you like to view?\n'))
-            if deviceSelection in range (1,totalDevices+1):
-                os.system('clear')
-                cursor.execute('SELECT * FROM devices WHERE id = ?', (deviceSelection,))
-                row = cursor.fetchone()
-                print(f'''
-ID:         {row[0]}
-Hostname:   {row[1]}
-MAC:        {row[2]}
-Vendor:     {row[3]}
-IP:         {row[4]}
-VLAN:       {row[5]}
-OS:         {row[6]}
-Location:   {row[7]}
-Notes:      {row[8]}
-Confidence: {row[9]}/10
-Added:      {row[10]}
-''')
-                examineSelection = input('\nWould you like to (e)dit or (r)eturn?')
-               #if examineSelection.lower() == 'e':
-                   # while True:
+            try:
+                deviceSelection =int(input('\nWhich device would you like to view?\n'))
+                examineDevice(cursor, deviceSelection, totalDevices)
+            except ValueError:
+                print('Please enter a number:\n')
 
         elif userSelection.lower() == "q":       
              break
@@ -333,7 +396,12 @@ def addDevice():
         print()
         notes = input('Enter any notes for this device:\n')
         print()
-        confidence = input('How confident are you about the identity of this device (0-10)?:\n')
+        while True:
+            try:
+                confidence = int(input('How confident are you about the identity of this device (0-10)?:\n'))
+                break
+            except ValueError:
+                print('Please enter a number between 0 and 10.\n')
         print()
         currentTime = datetime.now()
         print(f'''
@@ -355,9 +423,9 @@ Added: {currentTime}
         if acceptWrite == 'w':
             cursor = conn.cursor()
             cursor.execute('''INSERT INTO devices
-                (hostname, mac, vendor, ip, vlan, os, location, notes, confidence, addedAt)
+                (hostname, mac, vendor, ip, vlan, os, location, notes, confidence, added)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-            (hostname, mac, vendor, ipAddress, deviceVlan, deviceOs, location, notes, int(confidence), currentTime.isoformat()))
+            (hostname, mac, vendor, ipAddress, deviceVlan, deviceOs, location, notes, confidence, currentTime.isoformat()))
             conn.commit()
             print('Device added successfully.')
             break
@@ -397,13 +465,19 @@ def main():
             print('Remote sync: unavailabe')
         print()
         userAction = input('''Choose an option:
+        Journal Entries
         ** Describe a (c)onfiguration
         ** Write an incident (r)eport
-        ** Add a new (d)evice
         ** (S)earch for files by keywords
         ** (V)iew all files in the database
+
+        Device Database
+        ** Add a new (d)evice
         ** (E)xplore device database
+
+        Options
         ** Retry (g)it sync
+
         ** (Q)uit
 
         > ''')
