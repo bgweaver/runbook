@@ -86,7 +86,6 @@ def initiate():
     if not os.path.exists(gitRepo):
        repo = Repo.init(localPath)
        repo.create_remote('origin', repoUrl)
-    print(logFile)
     if not os.path.exists(logFile):
         with open(logFile, 'w') as file:
             file.write('Begin log...\n')
@@ -109,22 +108,44 @@ def createTables():
 
                                         ) STRICT;
                                                                                                      '''
+    createConfigTable = '''
+    CREATE TABLE IF NOT EXISTS configs(
+                                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, --Primary Key
+                                        title TEXT,
+                                        hostname TEXT,
+                                        os TEXT,
+                                        tags TEXT,
+                                        context TEXT,
+                                        dependencies TEXT,
+                                        config TEXT,
+                                        refs TEXT,
+                                        added TEXT 
+
+                                        ) STRICT;
+                                                                                                     '''
+
+    createIncidentTable = '''
+    CREATE TABLE IF NOT EXISTS incidents(
+                                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, --Primary Key
+                                        title TEXT,
+                                        status TEXT,
+                                        hostname TEXT,
+                                        os TEXT,
+                                        tags TEXT,
+                                        symptoms TEXT,
+                                        cause TEXT,
+                                        fix TEXT,
+                                        refs TEXT,
+                                        added TEXT 
+
+                                        ) STRICT;
+                                                                                                     '''
+   
     cursor = conn.cursor()
     cursor.execute(createDeviceTable)
+    cursor.execute(createConfigTable)
+    cursor.execute(createIncidentTable)
     conn.commit()
-
-      
-# Writing files
-def writeFile(fileTitle, fileText):
-    with open(f"{entriesFolder}/{fileTitle}.txt", "w") as file:
-        file.write(fileText)
-
-def updateSearchDatabase(fileTitle, tags, entryType, entryTime):
-    with open(databaseFile, 'r') as file:
-        data = json.load(file)
-    data[fileTitle] = {'tags': tags, 'type': entryType, 'date': entryTime}
-    with open(databaseFile, 'w') as file:
-        json.dump(data, file)
 
 # Search and read
 def paginate(items, pageSize, pageNumber):
@@ -132,62 +153,146 @@ def paginate(items, pageSize, pageNumber):
     endIndex = startIndex + pageSize
     return items[startIndex:endIndex]
 
-def tagSearch():
-    while True:
-        results = []
-        queries = ((input('Enter search terms seperated by spaces.\n')).lower()).split()
-        with open(databaseFile, 'r') as database:
-            data = json.load(database)
-        for query in queries:
-            for file in data:
-                for tag in data[file]['tags']:
-                    if tag == query:
-                        if data[file] not in results:
-                            results.append(file)
-        if results == []:
-            print('No files were found that match the query')
-        else:
-            viewFiles(results)
-        continueSearch = (input('Would you like to search again? (Y)es or (N)o?: ')).lower()
-        if continueSearch == 'y':
-            continue
+def searchByTags(cursor, table):
+    tagQuery = input('What tag would you like to search for?\n')
+    cursor.execute(f'SELECT * FROM {table} WHERE tags LIKE ?', (f'%{tagQuery}%',)) 
+    return(cursor.fetchall())
+
+def examineConfig(cursor, configSelection, totalDevices):
+     while True:
+        if configSelection in range (1,totalDevices+1):
+            os.system('clear')
+            cursor.execute('SELECT * FROM configs WHERE id = ?', (configSelection,))
+            row = cursor.fetchone()
+            print(f'''
+ID:            {row[0]}
+Title:         {row[1]}
+Hostname:      {row[2]}
+OS:            {row[3]}
+Context:       {row[5]}
+Dependencies:  {row[6]}
+Config:        {row[7]}
+References:    {row[8]}
+Added:         {row[9]}
+''')
+            examineSelection = input('\nPress enter to return...\n')
+            break
         else:
             break
 
-def viewFiles(results):
+   
+def viewConfigs():
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM configs')
+    rows = cursor.fetchall()
+    currentPage = 1
+    totalDevices = len(rows)
+    perPage = 5
+    totalPages = math.ceil(totalDevices / perPage)
     while True:
-        for number, result in enumerate(results):
-            print(f'{number+1}. {result}')
-        viewChoice = input('Which file would you like to view? Enter a number or (q)uit: ')
-        if viewChoice == 'q':
-            break
-        try:
-            viewChoice = int(viewChoice)
-            if viewChoice in range(1, len(results)+1):
-                with open(f"{entriesFolder}/{results[viewChoice-1]}.txt", 'r') as file:
-                    print()
-                    print(file.read())
-                    print()
-            else:
-                print('Please make a valid selection.')
-        except ValueError:
-            print('Please enter a number:')
-        continueView = (input('Would you like to view another file? (Y)es or (N)o?: ')).lower()
-        if continueView == 'y':
-            continue
+        currentDisplay = paginate(rows, perPage, currentPage)
+        for i in currentDisplay:
+            print(f'{i[0]}. {i[1]}: {i[5]}')
+        print(f'\nCurrent Page: {currentPage}/{totalPages}\n')
+        userSelection = input('(N)ext page, (p)revious page, (s)earch by tags, (c)lear search, (r)ead file, or (q)uit?\n')
+        if userSelection.lower() == "n":
+            os.system('clear')
+            if currentPage < totalPages:
+                currentPage += 1
+        elif userSelection.lower() == "p":
+             os.system('clear')
+             if currentPage >1:
+                 currentPage -= 1
+        elif userSelection.lower() == "r":       
+            try:
+                configSelection =int(input('\nWhich config would you like to view?\n'))
+                examineConfig(cursor, configSelection, totalDevices)
+            except ValueError:
+                print('Please enter a number:\n')
+        elif userSelection.lower() == 's':
+            rows = searchByTags(cursor, 'configs')
+            totalDevices = len(rows)
+            totalPages = math.ceil(totalDevices / perPage)
+            currentPage = 1
+            os.system('clear')
+        elif userSelection.lower() == 'c':
+            cursor.execute('SELECT * FROM configs')
+            rows = cursor.fetchall()
+            totalDevices = len(rows)
+            totalPages = math.ceil(totalDevices / perPage)
+            currentPage = 1
+        elif userSelection.lower() == "q":       
+             break
         else:
             break
 
-def viewAllFiles():
-    results = []
-    with open(databaseFile, 'r') as database:
-        data = json.load(database)
-    for file in data:
-        results.append(file)
-    if results == []:
-        print('No files found in the database.')
-    else:
-        viewFiles(results)
+def examineIncident(cursor, incidentSelection, totalDevices):
+     while True:
+        if incidentSelection in range (1,totalDevices+1):
+            os.system('clear')
+            cursor.execute('SELECT * FROM incidents WHERE id = ?', (incidentSelection,))
+            row = cursor.fetchone()
+            print(f'''
+ID:            {row[0]}
+Title:         {row[1]}
+Status:        {row[2]}
+Hostname:      {row[3]}
+OS:            {row[4]}
+Symptoms:      {row[6]}
+Cause:         {row[7]}
+Fix:           {row[8]}
+References:    {row[9]}
+Added:         {row[10]}
+''')
+            examineSelection = input('\nPress enter to return...\n')
+            break
+        else:
+            break
+
+def viewIncidents():
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM incidents')
+    rows = cursor.fetchall()
+    currentPage = 1
+    totalDevices = len(rows)
+    perPage = 5
+    totalPages = math.ceil(totalDevices / perPage)
+    while True:
+        currentDisplay = paginate(rows, perPage, currentPage)
+        for i in currentDisplay:
+            print(f'{i[0]}. {i[1]}: {i[4]}')
+        print(f'\nCurrent Page: {currentPage}/{totalPages}\n')
+        userSelection = input('(N)ext page, (p)revious page, (s)earch by tags, (c)lear search, (r)ead file, or (q)uit?\n')
+        if userSelection.lower() == "n":
+            os.system('clear')
+            if currentPage < totalPages:
+                currentPage += 1
+        elif userSelection.lower() == "p":
+             os.system('clear')
+             if currentPage >1:
+                 currentPage -= 1
+        elif userSelection.lower() == "r":       
+            try:
+                incidentSelection =int(input('\nWhich config would you like to view?\n'))
+                examineIncident(cursor, incidentSelection, totalDevices)
+            except ValueError:
+                print('Please enter a number:\n')
+        elif userSelection.lower() == 's':
+            rows = searchByTags(cursor, 'incidents')
+            totalDevices = len(rows)
+            totalPages = math.ceil(totalDevices / perPage)
+            currentPage = 1
+            os.system('clear')
+        elif userSelection.lower() == 'c':
+            cursor.execute('SELECT * FROM incidents')
+            rows = cursor.fetchall()
+            totalDevices = len(rows)
+            totalPages = math.ceil(totalDevices / perPage)
+            currentPage = 1
+        elif userSelection.lower() == "q":       
+             break
+        else:
+            break
 
 def editDevice(cursor, row):
    while True:
@@ -248,7 +353,7 @@ Added:      {row[10]}
             else:
                 break
    
-def viewDatabaseFiles():
+def viewDevices():
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM devices')
     rows = cursor.fetchall()
@@ -291,7 +396,7 @@ def describeConfig():
         print()
         osOrDistro = input('What operating system are you working on?:\n')
         print()
-        tags = (input('Enter tags for future searching, seperated with a space:\n')).split()
+        tags = (input('Enter tags for future searching, seperated with a space:\n'))
         print()
         context = input('Why is this configuration necessary?:\n')
         print()
@@ -320,9 +425,13 @@ def describeConfig():
         print()
         acceptWrite = (input('Would you like to (w)rite this file, (s)tart over, or (q)uit?: ')).lower()
         if acceptWrite == 'w':
-            writeFile(fileTitle, fileText)
-            updateSearchDatabase(fileTitle, tags, 'config', currentTime.isoformat())
-            print('File written successfully.\n')
+            cursor = conn.cursor()
+            cursor.execute('''INSERT INTO configs
+                (title, hostname, os, tags, context, dependencies, config, refs, added)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+            (title, host, osOrDistro, tags, context, dependencies, config, references, currentTime.isoformat()))
+            conn.commit()
+            print('Config added successfully')
             gitPush()
             break
         elif acceptWrite =='q':
@@ -336,7 +445,7 @@ def incidentReport():
         print()
         osOrDistro = input('What operating system(s) did the incident occur on?:\n') 
         print()
-        tags = (input('Enter tags for future searching, seperated with a space:\n')).split()
+        tags = (input('Enter tags for future searching, seperated with a space:\n'))
         print()
         symptoms = input('What symptoms alerted you to the incident?:\n')
         print()
@@ -349,7 +458,6 @@ def incidentReport():
         references = input('What references did you use to address the issue?: \n')
         print()
         currentTime = datetime.now()
-        fileTitle = f"{title.replace(' ', '_')}{currentTime.strftime('%Y%m%d%H%M%S')}"
         fileText = textwrap.dedent(f'''{title}
         {currentTime}
         
@@ -370,11 +478,16 @@ def incidentReport():
         print()
         acceptWrite = (input('Would you like to (w)rite this file, (s)tart over, or (q)uit?: ')).lower()
         if acceptWrite == 'w':
-            writeFile(fileTitle, fileText)
-            updateSearchDatabase(fileTitle, tags, 'incident', currentTime.isoformat())
-            print('File written successfully.\n')
+            cursor = conn.cursor()
+            cursor.execute('''INSERT INTO incidents
+                (title, status, hostname, os, tags, symptoms, cause, fix, refs, added)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+            (title, status, host, osOrDistro, tags, symptoms, root_cause, fix, references, currentTime.isoformat()))
+            conn.commit()
+            print('Incident reported successfully')
             gitPush()
             break
+
         elif acceptWrite =='q':
             break
         
@@ -465,19 +578,20 @@ def main():
             print('Remote sync: unavailabe')
         print()
         userAction = input('''Choose an option:
-        Journal Entries
-        ** Describe a (c)onfiguration
-        ** Write an incident (r)eport
-        ** (S)earch for files by keywords
-        ** (V)iew all files in the database
+        Incidents
+        ** 1. Write an incident report
+        ** 2. View all incident reports
 
-        Device Database
-        ** Add a new (d)evice
-        ** (E)xplore device database
+        Configs
+        ** 3. Describe a configuration
+        ** 4. View all configurations
+
+        Devices
+        ** 5. Add a new device
+        ** 6. Explore device database
 
         Options
         ** Retry (g)it sync
-
         ** (Q)uit
 
         > ''')
@@ -486,24 +600,24 @@ def main():
             if tailscaleStatus:
                 disconnectTailscale()
             sys.exit()
-        elif userAction.lower() == 'c':
+        elif userAction.lower() == '3':
             os.system('clear')
             describeConfig()
-        elif userAction.lower() == 'r':
+        elif userAction.lower() == '1':
             os.system('clear')
             incidentReport()
-        elif userAction.lower() == 's':
+        elif userAction.lower() == '2':
             os.system('clear')
-            tagSearch()
-        elif userAction.lower() == 'v':
+            viewIncidents()
+        elif userAction.lower() == '4':
             os.system('clear')
-            viewAllFiles()
-        elif userAction.lower() == 'd':
+            viewConfigs()
+        elif userAction.lower() == '5':
             os.system('clear')
             addDevice()
-        elif userAction.lower() == 'e':
+        elif userAction.lower() == '6':
             os.system('clear')
-            viewDatabaseFiles()
+            viewDevices()
         elif userAction.lower() == 'g':
             syncedUp = initiate()
 
