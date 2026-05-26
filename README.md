@@ -46,10 +46,40 @@ References: https://github.com/doitsujin/dxvk/issues/1234
 There are two options for reading the files. From the main menu, you can choose to search by tag or to view a full list of all the entries. If you choose to search by tag, it will ask for tag(s) and return all filenames with any of the searched tags. If you choose to view all the files, it just returns all the filenames. The program then moves to another function that lists all the filenames in a numbered list. You can choose a file, which it will print for you to read.
 
 ---
+## Device Database
+
+Besides logging errors and configurations, I decided that I need to be able to track devices on my local network. Some devices don't display much information on my router and I wanted a way to store information that I figured out about them as I map my network topology. The information added about devices is stored in an SQLite database.
+
+### Adding a Device
+
+The main menu allows users to create an entry for a new device, walking them through a series of prompts much like the journal entries above.
+
+### Device Fields
+
+- **Hostname:** The device's hostname
+- **MAC:** MAC address
+- **Vendor:** Hardware vendor
+- **IP:** Static IP or "dynamic"
+- **VLAN:** Associated VLAN
+- **OS:** Operating system
+- **Location:** Physical location or "mobile"
+- **Notes:** Anything useful
+- **Confidence:** How confident you are in the identification, 0-10
+
+### Exploring the Database
+
+The device explorer lists simplified entries for 5 devices at a time and uses pagination to move through the rest. Users can examine a specific device and see all of its information. Each field for the device can also be edited from the examine view. The database is one SQLite file in the project directory that syncs to Gitea with my other files.
+
+## Git Sync
+
+The program now asks for the user to login to a self-hosted Gitea instance at start. If a connection is made the program automatically pulls and can then push after every write. If Gitea is unreachable, the program will attempt to connect to Tailscale before trying again. If that fails, it logs the errors and displays that it is not connected on the main screen.
+
 ## Future Plans or Works in Progress
 
-1. **Gitea Integration** - I would like to have the program automatically pull from my homelab Gitea instance before writing new entries and then push after the entries are written (may even have it try to connect to my Tailscale through an alias if it can't reach Gitea since it is not online.
+1. **SQL Migration for Journal Entries** - This will probably be my next step. I appreciate the flexibility and power of SQLite and would like to move the reports and configs from being stored in a JSON file to a table in the SQLite database.
 
-2. **Search Other Files** - I have added a config folder to store things like mikroTik backups, scripts I have found useful, or configs I like that arent stored on Gitea. I would like to be able to look at those filenames from the program and read them.
+2. **Connect Incidents and Configs with Devices** - I would like to be able to connect the devices from the device list to the incidents so the information is connected and searchable. I don't know how I will do that yet, but I have been considering it.
 
-3. **Copy Files Into the Project?** - It would be nice to make copies of things I want from my current computer instead of having to leave the program to move them in. Would this be faster than just using the CLI? May not be worth my time...
+3. **Search Other Files?** - I had the idea before to let the program view other files in a config folder inside the main project folder. I am seeing less need for this as I continue working, so I've commented out the config file path. I'm keeping it in to remind myself that it was an idea until I decide to try it or bin it.
+
+
