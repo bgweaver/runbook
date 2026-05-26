@@ -176,6 +176,7 @@ References:    {row[8]}
 Added:         {row[9]}
 ''')
             examineSelection = input('\nPress enter to return...\n')
+            os.system('clear')
             break
         else:
             break
@@ -245,6 +246,7 @@ References:    {row[9]}
 Added:         {row[10]}
 ''')
             examineSelection = input('\nPress enter to return...\n')
+            os.system('clear')
             break
         else:
             break
